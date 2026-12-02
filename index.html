@@ -1,0 +1,721 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>loophole</title>
+<style>
+body{margin:0;background:#0d1117;color:#e6edf3;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;line-height:1.6}
+main{max-width:860px;margin:0 auto;padding:48px 24px}
+h1{font-size:2rem;margin:0 0 8px}
+.desc{color:#9da7b3;font-size:1.1rem;margin:0 0 8px}
+.forknote{background:#1c2129;border:1px solid #30363d;border-radius:8px;padding:10px 14px;color:#9da7b3;font-size:.9rem;margin:16px 0}
+.forknote a{color:#6ea8fe}
+article{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:24px 28px;margin-top:20px}
+article h1,article h2,article h3{margin-top:1.2em}
+article a{color:#6ea8fe}
+article img{max-width:100%}
+article pre{background:#0d1117;padding:12px;border-radius:8px;overflow-x:auto}
+article code{background:#1c2129;padding:2px 6px;border-radius:4px;font-size:.9em}
+article pre code{background:none;padding:0}
+footer{margin-top:28px;font-size:.95rem}
+footer a{color:#6ea8fe;text-decoration:none;border:1px solid #30363d;border-radius:8px;padding:10px 16px;display:inline-block}
+</style></head><body><main>
+<h1>loophole</h1>
+<p class="desc">Loophole — a lightweight static security scanner that catches hardcoded secrets,</p>
+<div class="forknote">This is a fork of <a href="https://github.com/rootsiemen/loophalt">rootsiemen/loophalt</a>, kept for reference and contributions. It is not an original project.</div>
+<article><h1>🕳️ Loophole</h1>
+<p>🌐 <strong>Website:</strong> <a href="https://frinjo.me/loophole" rel="nofollow">https://frinjo.me/loophole</a> · 📦 <strong>Latest release:</strong> <a href="https://github.com/rootsiemen/loophole/releases/tag/v1.2.2">v1.2.2</a></p>
+<p>This project is tested with BrowserStack.</p>
+<p><strong>Loophole</strong> is a zero-dependency static security scanner that finds the holes<br>
+in your code — hardcoded secrets, SQL injection, XSS, command injection, weak<br>
+crypto and more — across <strong>JavaScript/TypeScript, Python, Go and PHP</strong>.<br>
+It also explains <em>why</em> each finding matters, suggests a fix, and can print<br>
+mechanical fix suggestions as diffs without ever touching your files.</p>
+<div class="highlight highlight-source-shell"><pre class="notranslate">python3 loophole.py scan ./src
+<span class="pl-c"><span class="pl-c">#</span> or, with the wrapper on your PATH:</span>
+loophole scan ./src</pre></div>
+<h2>Why another scanner?</h2>
+<p>Most scanners are either heavyweight SaaS products or regex grep-scripts with<br>
+noisy output. Loophole sits in the middle:</p>
+<ul>
+<li><strong>Single file, stdlib only</strong> — no install, no dependencies, runs anywhere<br>
+Python 3.8+ exists. Drop it into CI in seconds.</li>
+<li><strong>Taint-aware (v1)</strong> — it doesn't just pattern-match sinks; it tracks<br>
+variables assigned from request/user input (<code class="notranslate">req.query</code>, <code class="notranslate">request.args</code>,<br>
+<code class="notranslate">$_GET</code>, <code class="notranslate">r.URL.Query()</code>, …) and flags when they <em>flow</em> into dangerous<br>
+sinks, including direct <code class="notranslate">query($_GET['id'])</code> usage.</li>
+<li><strong>Near-zero false positives</strong> — parameterized queries, <code class="notranslate">textContent</code>,<br>
+<code class="notranslate">execFile</code> with literals, <code class="notranslate">crypto.randomUUID</code>, env-var secrets and friends<br>
+are all recognized as safe.</li>
+<li><strong>Fix suggestions, not just findings</strong> — <code class="notranslate">--fix-dry</code> prints unified diffs<br>
+for safe mechanical fixes. It never modifies your files.</li>
+</ul>
+<h2>Quick start</h2>
+<div class="highlight highlight-source-shell"><pre class="notranslate"><span class="pl-c"><span class="pl-c">#</span> scan a directory or file</span>
+python3 loophole.py scan ./src
+
+<span class="pl-c"><span class="pl-c">#</span> JSON report for tooling</span>
+python3 loophole.py scan ./src --json report.json
+
+<span class="pl-c"><span class="pl-c">#</span> SARIF for GitHub code scanning</span>
+python3 loophole.py scan ./src --sarif results.sarif
+
+<span class="pl-c"><span class="pl-c">#</span> self-contained HTML report (inline CSS, no external assets)</span>
+python3 loophole.py scan ./src --html report.html
+
+<span class="pl-c"><span class="pl-c">#</span> JUnit XML for CI dashboards (Jenkins, GitLab CI, Azure DevOps, CircleCI)</span>
+python3 loophole.py scan ./src --junit report.xml
+
+<span class="pl-c"><span class="pl-c">#</span> GitLab SAST report for the Security Dashboard / merge request widget</span>
+python3 loophole.py scan ./src --gitlab gl-sast-report.json
+
+<span class="pl-c"><span class="pl-c">#</span> adopt on an existing codebase: record today's findings as a baseline,</span>
+<span class="pl-c"><span class="pl-c">#</span> then fail CI only on NEW ones</span>
+python3 loophole.py scan ./src --write-baseline baseline.json
+python3 loophole.py scan ./src --baseline baseline.json
+
+<span class="pl-c"><span class="pl-c">#</span> show suggested fixes as diffs (read-only)</span>
+python3 loophole.py scan ./src --fix-dry
+
+<span class="pl-c"><span class="pl-c">#</span> list all rules</span>
+python3 loophole.py scan --rules <span class="pl-c1">.</span>
+
+<span class="pl-c"><span class="pl-c">#</span> show what one rule checks, its severity and how to fix it</span>
+python3 loophole.py scan --explain SEC001
+
+<span class="pl-c"><span class="pl-c">#</span> only critical findings, skip tests</span>
+python3 loophole.py scan ./src --severity critical --exclude <span class="pl-s"><span class="pl-pds">'</span>tests/*<span class="pl-pds">'</span></span></pre></div>
+<p>Exit code is <strong>1</strong> when any critical/high finding exists (CI-friendly),<br>
+<strong>0</strong> otherwise.</p>
+<h2>Docker</h2>
+<p>No local Python needed — scan from the container image instead.<br>
+The image is <code class="notranslate">python:3.12-slim</code>, contains only <code class="notranslate">loophole.py</code><br>
+(stdlib only, no extra dependencies), and runs as a non-root user.</p>
+<div class="highlight highlight-source-shell"><pre class="notranslate">docker build -t loophole <span class="pl-c1">.</span>
+docker run --rm -v <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$PWD</span>:/src<span class="pl-pds">"</span></span> loophole scan /src</pre></div>
+<h3>Published image (GHCR)</h3>
+<p>On every release, the smoke-tested image is published to GitHub<br>
+Container Registry as <code class="notranslate">ghcr.io/rootsiemen/loophole:&lt;tag&gt;</code> and<br>
+<code class="notranslate">:latest</code> — no local build needed:</p>
+<div class="highlight highlight-source-shell"><pre class="notranslate">docker pull ghcr.io/rootsiemen/loophole:latest
+docker run --rm -v <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$PWD</span>:/src<span class="pl-pds">"</span></span> ghcr.io/rootsiemen/loophole:latest scan /src</pre></div>
+<p>For a specific release, replace <code class="notranslate">latest</code> with the tag, for<br>
+example <code class="notranslate">ghcr.io/rootsiemen/loophole:v1.2.0</code>. The entrypoint is<br>
+the same (<code class="notranslate">python3 loophole.py</code>), so all <code class="notranslate">scan</code> arguments work<br>
+unchanged.</p>
+<p>That mounts the current directory at <code class="notranslate">/src</code> inside the container<br>
+and scans it. The exit code is the same as the local scanner:<br>
+<strong>1</strong> when any critical/high finding exists, <strong>0</strong> otherwise.</p>
+<p>Scan a single file or a different directory the same way:</p>
+<div class="highlight highlight-source-shell"><pre class="notranslate">docker run --rm -v <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$PWD</span>:/src<span class="pl-pds">"</span></span> loophole scan /src/tests/fixtures/py_vuln.py
+docker run --rm -v <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$PWD</span>:/src<span class="pl-pds">"</span></span> loophole scan /src --json /src/report.json</pre></div>
+<p>Note: with <code class="notranslate">--json</code>, <code class="notranslate">--sarif</code>, <code class="notranslate">--html</code> or <code class="notranslate">--junit</code>, write the report to a<br>
+path under <code class="notranslate">/src</code> so the file lands in your mounted directory.</p>
+<h2>GitHub Action</h2>
+<p>Run Loophole on every push and pull request, with findings uploaded to<br>
+GitHub code scanning (your repo's <strong>Security</strong> tab):</p>
+<div class="highlight highlight-source-yaml"><pre class="notranslate"><span class="pl-ent">name</span>: <span class="pl-s">Security scan</span>
+
+<span class="pl-ent">on</span>: <span class="pl-s">[push, pull_request]</span>
+
+<span class="pl-ent">permissions</span>:
+  <span class="pl-ent">contents</span>: <span class="pl-s">read</span>
+  <span class="pl-ent">security-events</span>: <span class="pl-s">write   </span><span class="pl-c"><span class="pl-c">#</span> required for the SARIF upload</span>
+
+<span class="pl-ent">jobs</span>:
+  <span class="pl-ent">loophole</span>:
+    <span class="pl-ent">runs-on</span>: <span class="pl-s">ubuntu-latest</span>
+    <span class="pl-ent">steps</span>:
+      - <span class="pl-ent">uses</span>: <span class="pl-s">actions/checkout@v4</span>
+      - <span class="pl-ent">uses</span>: <span class="pl-s">rootsiemen/loophole@v1</span></pre></div>
+<p>Options (all optional):</p>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>Input</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code class="notranslate">path</code></td>
+<td><code class="notranslate">.</code></td>
+<td>File or directory to scan</td>
+</tr>
+<tr>
+<td><code class="notranslate">severity</code></td>
+<td><code class="notranslate">medium</code></td>
+<td>Minimum severity to report: <code class="notranslate">critical</code>, <code class="notranslate">high</code> or <code class="notranslate">medium</code></td>
+</tr>
+<tr>
+<td><code class="notranslate">exclude</code></td>
+<td>—</td>
+<td>Comma-separated directory names to skip</td>
+</tr>
+<tr>
+<td><code class="notranslate">upload-sarif</code></td>
+<td><code class="notranslate">true</code></td>
+<td>Upload the SARIF report to code scanning</td>
+</tr>
+<tr>
+<td><code class="notranslate">fail-on-findings</code></td>
+<td><code class="notranslate">true</code></td>
+<td>Fail the step when critical/high findings exist</td>
+</tr>
+<tr>
+<td><code class="notranslate">python-version</code></td>
+<td><code class="notranslate">3.12</code></td>
+<td>Python version used to run the scanner</td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<p>Example — scan only <code class="notranslate">src</code>, never block the build:</p>
+<div class="highlight highlight-source-yaml"><pre class="notranslate">      - <span class="pl-ent">uses</span>: <span class="pl-s">rootsiemen/loophole@v1</span>
+        <span class="pl-ent">with</span>:
+          <span class="pl-ent">path</span>: <span class="pl-s">src</span>
+          <span class="pl-ent">fail-on-findings</span>: <span class="pl-s"><span class="pl-pds">"</span>false<span class="pl-pds">"</span></span></pre></div>
+<h2>Pre-commit</h2>
+<p>Catch findings before they are committed, with the<br>
+<a href="https://pre-commit.com" rel="nofollow">pre-commit framework</a>:</p>
+<div class="highlight highlight-source-yaml"><pre class="notranslate"><span class="pl-ent">repos</span>:
+  - <span class="pl-ent">repo</span>: <span class="pl-s">https://github.com/rootsiemen/loophole</span>
+    <span class="pl-ent">rev</span>: <span class="pl-s">v1.2.2</span>
+    <span class="pl-ent">hooks</span>:
+      - <span class="pl-ent">id</span>: <span class="pl-s">loophole</span></pre></div>
+<p>The hook scans every staged JavaScript, TypeScript, Python, Go and PHP<br>
+file and fails the commit when a file has critical or high findings<br>
+(the scanner's default exit behaviour). Until the package is<br>
+pip-installable (issue #21), the hook runs from a checkout of this<br>
+repository via a small wrapper script, because <code class="notranslate">loophole scan</code> takes a<br>
+single path per invocation.</p>
+<h2>Shell completions</h2>
+<p>Tab-completion for <code class="notranslate">bash</code> and <code class="notranslate">zsh</code> lives in <code class="notranslate">completions/</code>:</p>
+<div class="highlight highlight-source-shell"><pre class="notranslate"><span class="pl-c"><span class="pl-c">#</span> bash — copy the script into your completions directory, then start</span>
+<span class="pl-c"><span class="pl-c">#</span> a new shell (or `source` it for the current session only)</span>
+cp completions/loophole.bash <span class="pl-k">~</span>/.local/share/bash-completion/completions/loophole
+
+<span class="pl-c"><span class="pl-c">#</span> zsh — copy the file to a directory on your fpath, then re-run compinit</span>
+mkdir -p <span class="pl-k">~</span>/.zsh/completions
+cp completions/_loophole <span class="pl-k">~</span>/.zsh/completions/_loophole
+rm -f <span class="pl-k">~</span>/.zcompdump<span class="pl-k">;</span> compinit</pre></div>
+<p>If <code class="notranslate">~/.zsh/completions</code> is not already on your <code class="notranslate">fpath</code>, add this to<br>
+<code class="notranslate">~/.zshrc</code> before <code class="notranslate">compinit</code>:</p>
+<div class="highlight highlight-source-shell"><pre class="notranslate">fpath=(~/.zsh/completions <span class="pl-smi">$fpath</span>)</pre></div>
+<p>Both complete the <code class="notranslate">scan</code> subcommand, every <code class="notranslate">scan</code> flag, the<br>
+<code class="notranslate">--severity</code> choices (<code class="notranslate">critical</code>, <code class="notranslate">high</code>, <code class="notranslate">medium</code>), file paths for<br>
+the report/config options (<code class="notranslate">--json</code>, <code class="notranslate">--sarif</code>, <code class="notranslate">--html</code>, <code class="notranslate">--junit</code>,<br>
+<code class="notranslate">--gitlab</code>, <code class="notranslate">--config</code>, <code class="notranslate">--baseline</code>, <code class="notranslate">--write-baseline</code>, <code class="notranslate">--cache</code>), rule IDs for<br>
+<code class="notranslate">--explain</code>, and files/directories for the scan target. The selftest<br>
+suite checks that every flag in <code class="notranslate">loophole scan --help</code> appears in both<br>
+files, so the completions cannot silently drift from the CLI.</p>
+<h2>Example output</h2>
+<pre class="notranslate"><code class="notranslate">Loophole found 3 issue(s): 1 critical, 2 high, 0 medium
+
+── CRITICAL (1) ──────────────────────────────────────────────
+  CMD001 Command injection via child_process (JS/TS)
+  src/app.js:33
+  › exec(cmd, (err, out) =&gt; res.send(out));
+  taint: req.query.cmd -&gt; cmd -&gt; exec
+  why: Passing user-influenced strings to a shell lets attackers append
+  commands (`; rm -rf /`, `$(...)`) that run with the app's privileges.
+  fix: Avoid shells entirely: use execFile/spawn with an argument array
+  (no shell). Never concatenate input into a command string.
+</code></pre>
+<h2>Rules (62)</h2>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>ID</th>
+<th>Severity</th>
+<th>What it catches</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a name="user-content-rule-sec001"></a>SEC001</td>
+<td>high</td>
+<td>Hardcoded API key / token / secret (pattern + length)</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-sec002"></a>SEC002</td>
+<td>high</td>
+<td>Hardcoded password assignment</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-sec003"></a>SEC003</td>
+<td>critical</td>
+<td>Private key material in source</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-sec004"></a>SEC004</td>
+<td>high</td>
+<td>AWS access key ID (<code class="notranslate">AKIA…</code>)</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-sec005"></a>SEC005</td>
+<td>high</td>
+<td>High-entropy secret-like string (Shannon entropy)</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-sqli001"></a>SQLI001</td>
+<td>high</td>
+<td>SQL string building — JS/TS (<code class="notranslate">"…"+</code>, template literals)</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-sqli002"></a>SQLI002</td>
+<td>high</td>
+<td>SQL string building — Python (f-strings, <code class="notranslate">%</code>, <code class="notranslate">.format</code>)</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-sqli003"></a>SQLI003</td>
+<td>high</td>
+<td>SQL string building — Go (<code class="notranslate">fmt.Sprintf</code>, concat)</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-sqli004"></a>SQLI004</td>
+<td>high</td>
+<td>SQL string building — PHP (<code class="notranslate">.</code> concat)</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-xss001"></a>XSS001</td>
+<td>high</td>
+<td>Dynamic <code class="notranslate">innerHTML</code> / <code class="notranslate">outerHTML</code> assignment</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-xss002"></a>XSS002</td>
+<td>medium</td>
+<td>Dynamic <code class="notranslate">document.write()</code></td>
+</tr>
+<tr>
+<td><a name="user-content-rule-xss003"></a>XSS003</td>
+<td>high</td>
+<td>React <code class="notranslate">dangerouslySetInnerHTML</code> with dynamic value</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-xss004"></a>XSS004</td>
+<td>high</td>
+<td>PHP <code class="notranslate">echo</code>/<code class="notranslate">&lt;?=</code> of <code class="notranslate">$_GET</code>/<code class="notranslate">$_POST</code>/<code class="notranslate">$_COOKIE</code></td>
+</tr>
+<tr>
+<td><a name="user-content-rule-cmd001"></a>CMD001</td>
+<td>critical</td>
+<td>JS <code class="notranslate">child_process.exec/spawn</code> with dynamic command</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-cmd002"></a>CMD002</td>
+<td>critical</td>
+<td>Python <code class="notranslate">os.system</code> / <code class="notranslate">shell=True</code> with dynamic command</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-cmd003"></a>CMD003</td>
+<td>critical</td>
+<td>Go <code class="notranslate">exec.Command("sh","-c", …)</code> / tainted args</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-cmd004"></a>CMD004</td>
+<td>critical</td>
+<td>PHP <code class="notranslate">system/exec/shell_exec/passthru</code> with <code class="notranslate">$</code> input</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-path001"></a>PATH001</td>
+<td>high</td>
+<td>File operation on user-influenced path</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-path002"></a>PATH002</td>
+<td>medium</td>
+<td><code class="notranslate">..</code> traversal combined with user input</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-rand001"></a>RAND001</td>
+<td>medium</td>
+<td><code class="notranslate">Math.random()</code> for tokens/secrets (JS)</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-rand002"></a>RAND002</td>
+<td>medium</td>
+<td><code class="notranslate">random</code> module for secrets (Python)</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-rand003"></a>RAND003</td>
+<td>medium</td>
+<td><code class="notranslate">math/rand</code> for secrets (Go; <code class="notranslate">crypto/rand</code> aware)</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-cry001"></a>CRY001</td>
+<td>high</td>
+<td>MD5 for password hashing</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-cry002"></a>CRY002</td>
+<td>high</td>
+<td>SHA-1 for password hashing</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-cry003"></a>CRY003</td>
+<td>high</td>
+<td>DES / 3DES cipher use</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-cry004"></a>CRY004</td>
+<td>medium</td>
+<td>Hardcoded IV</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-eval001"></a>EVAL001</td>
+<td>critical</td>
+<td><code class="notranslate">eval()</code> with dynamic input</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-eval002"></a>EVAL002</td>
+<td>high</td>
+<td><code class="notranslate">new Function()</code> with dynamic input</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-ssrf001"></a>SSRF001</td>
+<td>high</td>
+<td>HTTP request URL built from user input</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-auth001"></a>AUTH001</td>
+<td>medium</td>
+<td>Sensitive route without visible auth (heuristic)</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-cors001"></a>CORS001</td>
+<td>medium</td>
+<td>Wildcard CORS (<code class="notranslate">Access-Control-Allow-Origin: *</code>)</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-jwt001"></a>JWT001</td>
+<td>high</td>
+<td>JWT decoded without verification (<code class="notranslate">jwt.decode</code>)</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-tls001"></a>TLS001</td>
+<td>high</td>
+<td>Disabled TLS verification</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-dbg001"></a>DBG001</td>
+<td>medium</td>
+<td>Debug mode enabled (<code class="notranslate">debug=True</code>, <code class="notranslate">DEBUG = True</code>)</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-err001"></a>ERR001</td>
+<td>medium</td>
+<td>Stack traces / exception details sent to client</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-proto001"></a>PROTO001</td>
+<td>high</td>
+<td>Prototype pollution via deep-merge of user input (JS/TS)</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-deser001"></a>DESER001</td>
+<td>high</td>
+<td>Unsafe deserialization (<code class="notranslate">pickle</code>, <code class="notranslate">shelve</code>, <code class="notranslate">unserialize</code>, <code class="notranslate">yaml.load</code>) — PHP <code class="notranslate">unserialize()</code> on dynamic data of unknown origin is medium</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-nosql001"></a>NOSQL001</td>
+<td>high</td>
+<td>NoSQL injection — input flowing into MongoDB-style queries</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-xxe001"></a>XXE001</td>
+<td>high</td>
+<td>XML external entity — XML parsers without hardening</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-redir001"></a>REDIR001</td>
+<td>medium</td>
+<td>Open redirect — target taken from user input</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-zip001"></a>ZIP001</td>
+<td>high</td>
+<td>Zip Slip — archive extraction without path validation</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-csrf001"></a>CSRF001</td>
+<td>medium</td>
+<td>State-changing routes, no CSRF protection (app-level heuristic)</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-upl001"></a>UPL001</td>
+<td>high</td>
+<td>File upload accepted without type validation</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-redos001"></a>REDOS001</td>
+<td>medium</td>
+<td>ReDoS — regex with nested quantifiers</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-jwt002"></a>JWT002</td>
+<td>high</td>
+<td>JWT <code class="notranslate">none</code> algorithm / weak secret / verification disabled</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-tls002"></a>TLS002</td>
+<td>medium</td>
+<td>Weak/outdated TLS versions (SSLv3, TLS 1.0/1.1)</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-cry005"></a>CRY005</td>
+<td>medium</td>
+<td>ECB mode or zero/static IV</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-log001"></a>LOG001</td>
+<td>medium</td>
+<td>Sensitive data (passwords/tokens) written to logs</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-ldap001"></a>LDAP001</td>
+<td>high</td>
+<td>LDAP injection via unescaped input</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-hdr001"></a>HDR001</td>
+<td>medium</td>
+<td>Missing security headers (Express/Flask, app-level heuristic)</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-ssti001"></a>SSTI001</td>
+<td>high</td>
+<td>Server-side template injection — input used AS the template (EJS/Pug/Jinja2/Go templates/Twig)</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-cookie001"></a>COOKIE001</td>
+<td>medium</td>
+<td>Cookie set without HttpOnly, or the flag explicitly disabled</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-rand004"></a>RAND004</td>
+<td>medium</td>
+<td><code class="notranslate">rand()</code>/<code class="notranslate">mt_rand()</code>/<code class="notranslate">uniqid()</code> for tokens/secrets (PHP)</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-tls003"></a>TLS003</td>
+<td>high</td>
+<td>TLS validation off via <code class="notranslate">CERT_NONE</code>, unverified contexts, <code class="notranslate">VERIFYHOST=0</code>, <code class="notranslate">NODE_TLS_REJECT_UNAUTHORIZED=0</code></td>
+</tr>
+<tr>
+<td><a name="user-content-rule-tls004"></a>TLS004</td>
+<td>high</td>
+<td>Go <code class="notranslate">tls.Config{InsecureSkipVerify: true}</code></td>
+</tr>
+<tr>
+<td><a name="user-content-rule-cors002"></a>CORS002</td>
+<td>high</td>
+<td>CORS reflects any request Origin, or credentials combined with a wildcard origin</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-crlf001"></a>CRLF001</td>
+<td>medium</td>
+<td>HTTP header injection — user-influenced value written into a response header</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-cmp001"></a>CMP001</td>
+<td>medium</td>
+<td>Secret/token compared with <code class="notranslate">==</code>/<code class="notranslate">===</code> instead of a constant-time compare</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-redir002"></a>REDIR002</td>
+<td>medium</td>
+<td>DOM open redirect — <code class="notranslate">location</code> assigned from user input (JS/TS)</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-xxe002"></a>XXE002</td>
+<td>high</td>
+<td>XXE — libxmljs entity expansion enabled (<code class="notranslate">noent</code>/<code class="notranslate">dtdload</code>)</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-xss005"></a>XSS005</td>
+<td>high</td>
+<td><code class="notranslate">insertAdjacentHTML</code>, Vue <code class="notranslate">v-html</code>, Angular <code class="notranslate">bypassSecurityTrust*</code>, Go <code class="notranslate">template.HTML()</code> on dynamic values</td>
+</tr>
+<tr>
+<td><a name="user-content-rule-deser002"></a>DESER002</td>
+<td>high</td>
+<td><code class="notranslate">jsonpickle.decode</code> (Python) / <code class="notranslate">v8.deserialize</code> (JS) on dynamic data</td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<p>Each finding carries: rule id, severity, <code class="notranslate">file:line</code>, code snippet, taint<br>
+path (when tracked), <em>why it matters</em>, and a <em>fix suggestion</em>.</p>
+<h2>Taint tracking (v1)</h2>
+<p>Loophole performs lightweight intra-file taint analysis:</p>
+<ol>
+<li><strong>Sources</strong> — assignments from <code class="notranslate">req.query</code> / <code class="notranslate">req.body</code> / <code class="notranslate">req.params</code>,<br>
+<code class="notranslate">request.args</code> / <code class="notranslate">request.form</code>, <code class="notranslate">$_GET</code> / <code class="notranslate">$_POST</code> / <code class="notranslate">$_REQUEST</code> /<br>
+<code class="notranslate">$_COOKIE</code>, <code class="notranslate">r.URL.Query()</code>, <code class="notranslate">os.Args</code>, and friends mark a variable tainted.</li>
+<li><strong>Direct sources</strong> — <code class="notranslate">query($_GET['id'])</code> (no intermediate variable) is<br>
+caught too.</li>
+<li><strong>Formatted strings</strong> — variables holding interpolated SQL/HTML<br>
+(f-strings, template literals, <code class="notranslate">fmt.Sprintf</code>, <code class="notranslate">"…$x"</code>) are tracked so<br>
+<code class="notranslate">q = f"…{x}"; cursor.execute(q)</code> still flags.</li>
+<li><strong>Sinks</strong> — SQL calls, <code class="notranslate">exec</code>/<code class="notranslate">system</code>, <code class="notranslate">eval</code>, file functions, HTTP<br>
+clients. When tainted data reaches a sink, the finding shows the path:<br>
+<code class="notranslate">req.query.cmd -&gt; cmd -&gt; exec</code>.</li>
+</ol>
+<p>Scope is deliberately small (single file, ~2 hops, no inter-procedural<br>
+analysis). It catches the common cases with very few false positives;<br>
+deeper analysis is on the roadmap.</p>
+<h2>CI example (GitHub Actions)</h2>
+<div class="highlight highlight-source-yaml"><pre class="notranslate"><span class="pl-ent">name</span>: <span class="pl-s">security-scan</span>
+<span class="pl-ent">on</span>: <span class="pl-s">[push, pull_request]</span>
+<span class="pl-ent">jobs</span>:
+  <span class="pl-ent">loophole</span>:
+    <span class="pl-ent">runs-on</span>: <span class="pl-s">ubuntu-latest</span>
+    <span class="pl-ent">steps</span>:
+      - <span class="pl-ent">uses</span>: <span class="pl-s">actions/checkout@v4</span>
+      - <span class="pl-ent">uses</span>: <span class="pl-s">actions/setup-python@v5</span>
+        <span class="pl-ent">with</span>:
+          <span class="pl-ent">python-version</span>: <span class="pl-s"><span class="pl-pds">'</span>3.12<span class="pl-pds">'</span></span>
+      - <span class="pl-ent">name</span>: <span class="pl-s">Run Loophole</span>
+        <span class="pl-ent">run</span>: <span class="pl-s">python3 loophole.py scan ./src --sarif loophole.sarif</span>
+      - <span class="pl-ent">name</span>: <span class="pl-s">Upload SARIF</span>
+        <span class="pl-ent">uses</span>: <span class="pl-s">github/codeql-action/upload-sarif@v3</span>
+        <span class="pl-ent">with</span>:
+          <span class="pl-ent">sarif_file</span>: <span class="pl-s">loophole.sarif</span></pre></div>
+<p>The step fails (exit 1) when critical/high findings exist, and results<br>
+appear under your repo's <strong>Security → Code scanning</strong> tab.</p>
+<h2>Suppressing findings</h2>
+<p>When a finding is a false positive (or a risk you've accepted), silence it<br>
+inline — no config file needed:</p>
+<div class="highlight highlight-source-python"><pre class="notranslate"><span class="pl-s1">token</span> <span class="pl-c1">=</span> <span class="pl-en">derive_token</span>(<span class="pl-s1">salt</span>)  <span class="pl-c"># loophole: skip=SEC005</span></pre></div>
+<div class="highlight highlight-source-js"><pre class="notranslate"><span class="pl-c">// loophole: skip=CORS001  (bare form silences every rule on the line)</span>
+<span class="pl-s1">res</span><span class="pl-kos">.</span><span class="pl-en">setHeader</span><span class="pl-kos">(</span><span class="pl-s">'Access-Control-Allow-Origin'</span><span class="pl-kos">,</span> <span class="pl-s">'*'</span><span class="pl-kos">)</span><span class="pl-kos">;</span></pre></div>
+<p>Comma-separated rule ids are supported: <code class="notranslate"># loophole: skip=SEC001,SEC005</code>.<br>
+Use suppressions sparingly — each one is a hole you're choosing not to see.</p>
+<p><code class="notranslate">loophole:ignore</code> is an alias with a space-separated form, handy in<br>
+languages where <code class="notranslate">=</code> looks odd in comments:</p>
+<div class="highlight highlight-source-js"><pre class="notranslate"><span class="pl-s1">res</span><span class="pl-kos">.</span><span class="pl-en">cookie</span><span class="pl-kos">(</span><span class="pl-s">'session'</span><span class="pl-kos">,</span> <span class="pl-s1">id</span><span class="pl-kos">,</span> <span class="pl-s1">opts</span><span class="pl-kos">)</span><span class="pl-kos">;</span>  <span class="pl-c">// loophole:ignore COOKIE001</span></pre></div>
+<h2>Configuration</h2>
+<p>Drop a <code class="notranslate">.loophole.json</code> in the directory you scan (or point <code class="notranslate">--config</code><br>
+at any file) to tune the scan per project:</p>
+<div class="highlight highlight-source-json"><pre class="notranslate">{
+  <span class="pl-ent">"exclude"</span>: [<span class="pl-s"><span class="pl-pds">"</span>generated<span class="pl-pds">"</span></span>, <span class="pl-s"><span class="pl-pds">"</span>fixtures<span class="pl-pds">"</span></span>],
+  <span class="pl-ent">"disable"</span>: [<span class="pl-s"><span class="pl-pds">"</span>HDR001<span class="pl-pds">"</span></span>],
+  <span class="pl-ent">"severity"</span>: { <span class="pl-ent">"SEC001"</span>: <span class="pl-s"><span class="pl-pds">"</span>medium<span class="pl-pds">"</span></span>, <span class="pl-ent">"LOG001"</span>: <span class="pl-s"><span class="pl-pds">"</span>critical<span class="pl-pds">"</span></span> }
+}</pre></div>
+<ul>
+<li><code class="notranslate">exclude</code> — path names or glob patterns to skip (merged with the<br>
+built-in excludes and any <code class="notranslate">--exclude</code> flags).</li>
+<li><code class="notranslate">disable</code> — rule ids that never run for this project.</li>
+<li><code class="notranslate">severity</code> — per-rule severity overrides (<code class="notranslate">critical</code>, <code class="notranslate">high</code>,<br>
+<code class="notranslate">medium</code>); they affect the report order and the exit code.</li>
+</ul>
+<p>A broken config file prints a warning and is ignored — a scan never<br>
+dies because of its config.</p>
+<h2>Ignoring files (<code class="notranslate">.loopholeignore</code>)</h2>
+<p>Commit a <code class="notranslate">.loopholeignore</code> in the directory you scan to skip files<br>
+and directories, gitignore-style — one pattern per line:</p>
+<pre class="notranslate"><code class="notranslate"># generated output and vendored files
+
+generated/
+*.min.js
+legacy.py
+</code></pre>
+<ul>
+<li>A bare <code class="notranslate">name</code> matches a file or directory name at any depth.</li>
+<li>A <code class="notranslate">path/</code> pattern matches everything under that directory.</li>
+<li><code class="notranslate">*</code> and <code class="notranslate">?</code> globs match a path component (<code class="notranslate">*.min.js</code>) or, when the<br>
+pattern contains a <code class="notranslate">/</code>, the path relative to the scanned root<br>
+(<code class="notranslate">generated/*</code>).</li>
+<li>Blank lines and <code class="notranslate">#</code> comments are ignored.</li>
+</ul>
+<p>Ignored files are skipped during the walk exactly like excluded<br>
+directories, and the count appears as <code class="notranslate">ignored</code> in the JSON summary<br>
+(<code class="notranslate">summary.ignored</code>) and on the terminal. <code class="notranslate">--exclude</code> and the config<br>
+<code class="notranslate">exclude</code> keep working and combine with the ignore file. Removing<br>
+<code class="notranslate">.loopholeignore</code> restores the skipped findings.</p>
+<h2>Baseline</h2>
+<p>Adopting a scanner on an existing codebase usually means a wall of<br>
+findings you can't fix today. Record them once:</p>
+<div class="highlight highlight-source-shell"><pre class="notranslate">python3 loophole.py scan ./src --write-baseline baseline.json</pre></div>
+<p>Commit <code class="notranslate">baseline.json</code>, and later scans hide everything in it:</p>
+<div class="highlight highlight-source-shell"><pre class="notranslate">python3 loophole.py scan ./src --baseline baseline.json</pre></div>
+<p>CI then fails only on <strong>new</strong> findings. Entries are keyed by rule,<br>
+file and code snippet, so small line shifts don't resurrect them.</p>
+<h2>Incremental cache (<code class="notranslate">--cache</code>)</h2>
+<p>Repeat scans of a large tree re-analyse every file. Opt in to a cache<br>
+to skip unchanged files:</p>
+<div class="highlight highlight-source-shell"><pre class="notranslate">python3 loophole.py scan ./src --cache .loophole-cache.json</pre></div>
+<ul>
+<li>The first run is a cold cache (everything scanned); the second<br>
+reuses stored findings for files that did not change.</li>
+<li>Entries are keyed by file path plus size, mtime and a SHA-256 of the<br>
+contents, so editing a file invalidates only that file's entry.</li>
+<li>The cache also records the Loophole version and the scan config: a<br>
+Loophole upgrade or a config change (disabled rules, severity<br>
+overrides) invalidates the whole cache automatically.</li>
+<li>Baseline and severity filtering still apply after cache retrieval,<br>
+so a cached run produces exactly the same findings as an uncached<br>
+run. The JSON summary reports <code class="notranslate">summary.cached</code> — how many files were<br>
+served from cache — and the terminal prints the same count.</li>
+<li>The cache is always opt-in: without <code class="notranslate">--cache</code> nothing is read or<br>
+written and every scan is a full scan. There is no daemon or watch<br>
+mode; a corrupt or unreadable cache file is ignored and the scan<br>
+falls back to a full scan of the affected files.</li>
+</ul>
+<h2>HTML report</h2>
+<div class="highlight highlight-source-shell"><pre class="notranslate">python3 loophole.py scan ./src --html report.html</pre></div>
+<p>Produces a single self-contained HTML file — inline CSS, no external<br>
+assets, works offline — with findings grouped by severity, each with<br>
+file/line, the code snippet, why it matters and the fix.</p>
+<h2>JUnit report</h2>
+<div class="highlight highlight-source-shell"><pre class="notranslate">python3 loophole.py scan ./src --junit report.xml</pre></div>
+<p>Produces a JUnit XML report for CI systems that ingest test-style<br>
+results (Jenkins, GitLab CI, Azure DevOps, CircleCI): one<br>
+<code class="notranslate">&lt;testsuite&gt;</code> for the scan, one <code class="notranslate">&lt;testcase&gt;</code> per finding with<br>
+<code class="notranslate">classname</code> set to the rule ID and <code class="notranslate">name</code> set to <code class="notranslate">path:line</code>, and a<br>
+<code class="notranslate">&lt;failure&gt;</code> whose message includes the severity, rule ID and finding<br>
+title. A clean scan emits an empty suite (<code class="notranslate">tests="0" failures="0"</code>).</p>
+<h2>GitLab SAST report</h2>
+<div class="highlight highlight-source-shell"><pre class="notranslate">python3 loophole.py scan ./src --gitlab gl-sast-report.json</pre></div>
+<p>Produces a GitLab SAST report (schema 15.x) for the Security<br>
+Dashboard and the merge request widget: one <code class="notranslate">vulnerability</code> per<br>
+finding, with a stable <code class="notranslate">id</code> (a hash of rule + file + snippet, so the<br>
+same finding keeps the same id across scans), <code class="notranslate">category: "sast"</code>,<br>
+<code class="notranslate">severity</code> mapped from Loophole's <code class="notranslate">critical</code>/<code class="notranslate">high</code>/<code class="notranslate">medium</code> onto<br>
+GitLab's <code class="notranslate">Critical</code>/<code class="notranslate">High</code>/<code class="notranslate">Medium</code>, the rule id in <code class="notranslate">identifiers</code><br>
+(with a link to the rule docs), and <code class="notranslate">location</code> (<code class="notranslate">file</code>,<br>
+<code class="notranslate">start_line</code>). A clean scan emits an empty <code class="notranslate">vulnerabilities</code> list.<br>
+Wire it into <code class="notranslate">.gitlab-ci.yml</code>:</p>
+<div class="highlight highlight-source-yaml"><pre class="notranslate"><span class="pl-ent">loophole</span>:
+  <span class="pl-ent">image</span>: <span class="pl-s">python:3.12-slim</span>
+  <span class="pl-ent">script</span>:
+    - <span class="pl-s">python3 loophole.py scan ./src --gitlab gl-sast-report.json</span>
+  <span class="pl-ent">artifacts</span>:
+    <span class="pl-ent">reports</span>:
+      <span class="pl-ent">sast</span>: <span class="pl-s">gl-sast-report.json</span></pre></div>
+<h2>Project layout</h2>
+<pre class="notranslate"><code class="notranslate">loophole/
+├── loophole.py            # the scanner (single file, stdlib only)
+├── completions/           # shell completions for bash and zsh
+│   ├── loophole.bash
+│   └── _loophole
+├── Dockerfile               # container image: python:3.12-slim, non-root, stdlib only
+├── loophole                # shell wrapper: loophole scan &lt;path&gt;
+├── README.md
+└── tests/
+    ├── selftest.py        # python3 tests/selftest.py
+    └── fixtures/          # 20 fixtures (10 vulnerable + 10 clean)
+</code></pre>
+<h2>Contributing</h2>
+<ol>
+<li>New rules go in <code class="notranslate">loophole.py</code>: write a <code class="notranslate">rule_XXXnnn(ctx)</code> function<br>
+returning a list of findings, register it in <code class="notranslate">RULES</code> with its languages.</li>
+<li>Add a vulnerable fixture <em>and</em> a clean counterpart under<br>
+<code class="notranslate">tests/fixtures/</code> — the clean one must produce <strong>zero</strong> findings.</li>
+<li>Run <code class="notranslate">python3 tests/selftest.py</code> and the dogfood check below before<br>
+submitting.</li>
+</ol>
+<p><strong>Dogfood rule:</strong> every change must keep <code class="notranslate">python3 loophole.py scan loophole.py</code><br>
+clean (exit 0).</p>
+<h2>License</h2>
+<p>MIT — see <code class="notranslate">LICENSE</code>. Loophole is free and non-commercial: no paid tiers, no telemetry, no usage restrictions beyond the MIT terms.</p></article>
+<footer><a href="https://github.com/ZiadtahaM/loophole">View on GitHub</a></footer>
+</main></body></html>
